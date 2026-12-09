@@ -12,6 +12,7 @@ import (
 	"github.com/equinix-ms/go-vmw-guestrpc/pkg/nanotoolbox"
 
 	"github.com/siderolabs/talos-vmtoolsd/internal/nicinfo"
+	"github.com/siderolabs/talos-vmtoolsd/internal/osdetailed"
 	"github.com/siderolabs/talos-vmtoolsd/internal/talosconnection"
 )
 
@@ -101,6 +102,29 @@ func (g *GuestInfo) setOSName() {
 
 		return unknown
 	})
+}
+
+// setOSDetailed fetches detailed OS information from Talos and sets it.
+// vCenter (8.0.2+) exposes it as guest.guestDetailedData.
+func (g *GuestInfo) setOSDetailed() {
+	arch, bitness := osdetailed.Arch(g.talos.Arch())
+	data := osdetailed.Data{
+		ShortName:     g.talos.OSVersionShort(),
+		FullName:      g.talos.OSVersion(),
+		Architecture:  arch,
+		Bitness:       bitness,
+		DistroName:    "Talos",
+		FamilyName:    "Linux",
+		KernelVersion: g.talos.KernelVersion(),
+	}
+
+	if tag := g.talos.OSVersionTag(); tag != "" {
+		data.DistroVersion = tag
+		data.PrettyName = fmt.Sprintf("Talos (%s)", tag)
+	}
+
+	g.logger.Debug("setting detailed OS info", "data", data)
+	g.service.SetGuestInfo(nanotoolbox.GuestInfoOSDetailed, data.Encode())
 }
 
 // setUptime fetches the uptime from Talos and sets it.
@@ -195,6 +219,7 @@ func (g *GuestInfo) Register() {
 		g.setDNSName()
 		g.setOSNameFull()
 		g.setOSName()
+		g.setOSDetailed()
 		g.setUptime()
 		g.setIPAddressV3()
 	})
@@ -210,6 +235,7 @@ func (g *GuestInfo) Register() {
 		g.setDNSName()
 		g.setOSNameFull()
 		g.setOSName()
+		g.setOSDetailed()
 		g.setUptime()
 
 		return nil, nil
