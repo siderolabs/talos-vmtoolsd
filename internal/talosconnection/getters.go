@@ -5,7 +5,9 @@ package talosconnection
 
 import (
 	"fmt"
+	"io"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/cosi-project/runtime/pkg/safe"
@@ -46,6 +48,51 @@ func (c *TalosAPIConnection) OSVersionShort() string {
 	}
 
 	return fmt.Sprintf("Talos %s", v.Tag)
+}
+
+// OSVersionTag returns the Talos version tag, e.g. "v1.14.7".
+func (c *TalosAPIConnection) OSVersionTag() string {
+	v, err := c.osVersionInfo()
+	if err != nil || v == nil {
+		c.log.Error("error retrieving OS version information", "err", err)
+
+		return ""
+	}
+
+	return v.Tag
+}
+
+// Arch returns the architecture Talos runs on, as a Go architecture name, e.g. "amd64".
+func (c *TalosAPIConnection) Arch() string {
+	v, err := c.osVersionInfo()
+	if err != nil || v == nil {
+		c.log.Error("error retrieving OS version information", "err", err)
+
+		return ""
+	}
+
+	return v.Arch
+}
+
+// KernelVersion returns the release of the running kernel, e.g. "6.18.48-talos".
+func (c *TalosAPIConnection) KernelVersion() string {
+	r, err := c.client.Read(c.ctx, "/proc/sys/kernel/osrelease")
+	if err != nil {
+		c.log.Error("error retrieving kernel version", "err", err)
+
+		return ""
+	}
+
+	defer r.Close() //nolint:errcheck
+
+	release, err := io.ReadAll(r)
+	if err != nil {
+		c.log.Error("error retrieving kernel version", "err", err)
+
+		return ""
+	}
+
+	return strings.TrimSpace(string(release))
 }
 
 // Hostname returns the hostname.
